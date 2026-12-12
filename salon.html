@@ -28,6 +28,20 @@
   .saniye { font-size: 14vh; color: #666; margin-left: 1.5vw; vertical-align: top; }
 
   #pano { padding: 3.5vh 4vw; }
+  #fotoEkrani { overflow: hidden; background: #000; }
+  .fKatman { position: absolute; inset: 0; opacity: 0; transition: opacity 1.5s ease; }
+  .fKatman.acik { opacity: 1; }
+  .fArka { position: absolute; inset: -5%; width: 110%; height: 110%; object-fit: cover; filter: blur(28px) brightness(0.45); }
+  .fOn { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .fKatman.acik .fOn { animation: kenBurns 28s ease-out forwards; }
+  @keyframes kenBurns { from { transform: scale(1); } to { transform: scale(1.08); } }
+  .fSaat { position: absolute; right: 3vw; bottom: 3vh; text-align: right; z-index: 3; text-shadow: 0 0 2vh rgba(0,0,0,0.9), 0 0 0.6vh rgba(0,0,0,0.9); }
+  .fSaat .bebas { font-size: 14vh; line-height: 0.9; }
+  .fSaat .t { font-size: 4.5vh; color: #e8e8e8; }
+  #fotoEkrani.saatModu .fOn { object-position: 92% 50%; transform-origin: 80% 50%; }
+  #fotoEkrani.saatModu .fSaat { left: 5vw; right: auto; top: 50%; bottom: auto; transform: translateY(-50%); text-align: left; }
+  #fotoEkrani.saatModu .fSaat .bebas { font-size: min(30vh, 19vw); }
+  #fotoEkrani.saatModu .fSaat .t { font-size: 6vh; }
   #baglanti { position: absolute; right: 2vw; bottom: 1.5vh; font-size: 3vh; color: #777; z-index: 2; }
 </style>
 </head>
@@ -38,6 +52,11 @@
     <div id="saatKutu"><span class="saat" id="saat">--:--</span><span class="saniye" id="sn"></span></div>
   </div>
   <div class="sahne gizli" id="pano"></div>
+  <div class="sahne gizli" id="fotoEkrani">
+    <div class="fKatman" id="fK0"><img class="fArka" alt=""><img class="fOn" alt=""></div>
+    <div class="fKatman" id="fK1"><img class="fArka" alt=""><img class="fOn" alt=""></div>
+    <div class="fSaat"><div class="bebas" id="fSaatYazi"></div><div class="t" id="fTarih"></div></div>
+  </div>
   <div id="baglanti"></div>
 </div>
 
@@ -45,10 +64,12 @@
 const PANO_TIP = 2;
 const ENLEM = 41.28, BOYLAM = 31.42;
 const GECE_BAS = 23, GECE_BIT = 7;
-const PANO_ARALIK = 20, PANO_SURE = 60;
+const PANO_SURE = 60;
 const PANO_BAS = 8, PANO_BIT = 2;
-const SES_BAS = 8, SES_BIT = 1;
+const SES_BAS = 8, SES_BIT = 0;
 const ANIM_SAAT_GUCU = 0.7;
+const FOTO_ARALIK = 10, FOTO_BASLA = 5, FOTO_SURE = 120, FOTO_TEK = 25;
+const FOTOSAAT_BAS = 19, FOTOSAAT_BIT = 22;
 
 const gunler = ["Pazar","Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi"];
 const kisaGun = ["Paz","Pzt","Sal","Çar","Per","Cum","Cmt"];
@@ -124,15 +145,78 @@ function saatGuncelle() {
   baglantiGoster();
 }
 
-let elleAcikBitis = 0;
-function panoKontrol(d) {
-  const h = d.getHours();
-  const saatUygun = h >= PANO_BAS || h < PANO_BIT;
-  const zamanli = saatUygun && d.getMinutes() % PANO_ARALIK === 0 && d.getSeconds() < PANO_SURE;
-  const goster = sonVeri && (zamanli || Date.now() < elleAcikBitis);
-  $("pano").classList.toggle("gizli", !goster);
-  $("saatEkrani").classList.toggle("gizli", !!goster);
+let elleSahne = null, elleBitis = 0, aktifSahne = "saat";
+function zamanliSahne(d) {
+  const h = d.getHours(), dk = d.getMinutes(), sn = d.getSeconds();
+  if (!(h >= PANO_BAS || h < PANO_BIT)) return "saat";
+  if (h >= FOTOSAAT_BAS && h < FOTOSAAT_BIT && fotoHazir()) return "fotoSaat";
+  if (dk === 0 && sn < PANO_SURE && sonVeri) return "pano";
+  const fotoGecen = ((dk - FOTO_BASLA + 60) % FOTO_ARALIK) * 60 + sn;
+  if (fotoGecen < FOTO_SURE && fotoHazir()) return "foto";
+  return "saat";
 }
+function panoKontrol(d) {
+  let sahne = Date.now() < elleBitis ? elleSahne : zamanliSahne(d);
+  if (sahne === "pano" && !sonVeri) sahne = "saat";
+  if ((sahne === "foto" || sahne === "fotoSaat") && !fotoHazir()) sahne = "saat";
+  const fotoMu = s => s === "foto" || s === "fotoSaat";
+  if (sahne !== aktifSahne) {
+    if (fotoMu(sahne) && !fotoMu(aktifSahne)) fotoBaslat();
+    if (!fotoMu(sahne)) fotoDurdur();
+    aktifSahne = sahne;
+  }
+  $("pano").classList.toggle("gizli", sahne !== "pano");
+  $("fotoEkrani").classList.toggle("gizli", !fotoMu(sahne));
+  $("fotoEkrani").classList.toggle("saatModu", sahne === "fotoSaat");
+  $("saatEkrani").classList.toggle("gizli", sahne !== "saat");
+  yaz("fSaatYazi", iki(d.getHours()) + ":" + iki(d.getMinutes()));
+  yaz("fTarih", d.getDate() + " " + aylar[d.getMonth()] + " " + gunler[d.getDay()]);
+}
+
+/* ---------- Şifreli aile fotoğrafları ---------- */
+let fotoListe = [], fotoAnahtar = null, fotoOnbellek = {}, fotoSira = [], fotoZamanlayici = null, fotoKatman = 0;
+const fotoHazir = () => fotoAnahtar !== null && fotoListe.length > 0;
+const b64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+async function fotoKur() {
+  try {
+    const p = new URLSearchParams(location.search);
+    if (p.get("sifre")) {
+      localStorage.setItem("salonFotoSifre", p.get("sifre"));
+      p.delete("sifre"); history.replaceState(null, "", location.pathname + (p.toString() ? "?" + p : ""));
+    }
+    const sifre = localStorage.getItem("salonFotoSifre");
+    if (!sifre || !(window.crypto && crypto.subtle)) return;
+    const m = await (await fetch("salon-fotolar.json", { cache: "no-store" })).json();
+    const ham = await crypto.subtle.importKey("raw", new TextEncoder().encode(sifre), "PBKDF2", false, ["deriveKey"]);
+    const anahtar = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(m.tuz), iterations: m.tekrar, hash: "SHA-256" }, ham, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    fotoListe = m.dosyalar;
+    fotoAnahtar = anahtar;
+    await fotoGetir(fotoListe[0]);
+  } catch (e) { fotoAnahtar = null; }
+}
+async function fotoGetir(ad) {
+  if (fotoOnbellek[ad]) return fotoOnbellek[ad];
+  const veri = new Uint8Array(await (await fetch(ad)).arrayBuffer());
+  const acik = await crypto.subtle.decrypt({ name: "AES-GCM", iv: veri.slice(0, 12) }, fotoAnahtar, veri.slice(12));
+  return fotoOnbellek[ad] = URL.createObjectURL(new Blob([acik], { type: "image/jpeg" }));
+}
+function sonrakiFoto() {
+  if (!fotoSira.length) fotoSira = fotoListe.slice().sort(() => Math.random() - 0.5);
+  return fotoSira.shift();
+}
+async function fotoGoster() {
+  try {
+    const url = await fotoGetir(sonrakiFoto());
+    fotoKatman = 1 - fotoKatman;
+    const yeni = $("fK" + fotoKatman), eski = $("fK" + (1 - fotoKatman));
+    yeni.querySelectorAll("img").forEach(i => i.src = url);
+    yeni.classList.remove("acik"); void yeni.offsetWidth; yeni.classList.add("acik");
+    eski.classList.remove("acik");
+    fotoGetir(fotoSira[0] || fotoListe[0]).catch(() => {});
+  } catch (e) {}
+}
+function fotoBaslat() { fotoDurdur(); fotoGoster(); fotoZamanlayici = setInterval(fotoGoster, FOTO_TEK * 1000); }
+function fotoDurdur() { if (fotoZamanlayici) clearInterval(fotoZamanlayici); fotoZamanlayici = null; }
 
 /* ---------- Hava verisi ---------- */
 let sonVeri = null, sonBasari = 0;
@@ -330,7 +414,7 @@ function kare(zaman) {
   const t = tur();
   if (t !== aktifTur) { aktifTur = t; kur(t); }
   cx.clearRect(0, 0, FW, FH);
-  fon.style.opacity = $("pano").classList.contains("gizli") ? ANIM_SAAT_GUCU : 1;
+  fon.style.opacity = aktifSahne === "pano" ? 1 : (aktifSahne.startsWith("foto") ? 0 : ANIM_SAAT_GUCU);
   const sn = zaman / 1000;
 
   if (t === "gunes" || t === "parcali") {
@@ -418,7 +502,9 @@ document.body.addEventListener("click", () => {
   const el = document.documentElement;
   if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
   uyanikTut(); sesHazirla();
-  elleAcikBitis = $("pano").classList.contains("gizli") ? Date.now() + PANO_SURE * 1000 : 0;
+  const sira = ["saat", "pano", "foto"].filter(x => x === "saat" || (x === "pano" && sonVeri) || (x === "foto" && fotoHazir()));
+  const sonraki = sira[(sira.indexOf(aktifSahne === "fotoSaat" ? "foto" : aktifSahne) + 1) % sira.length];
+  elleSahne = sonraki; elleBitis = sonraki === "saat" ? 0 : Date.now() + (sonraki === "foto" ? FOTO_SURE : PANO_SURE) * 1000;
   panoKontrol(new Date());
 });
 
@@ -426,7 +512,7 @@ document.body.addEventListener("click", () => {
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("salon-sw.js").catch(() => {});
 addEventListener("online", havaGetir);
 
-kayitliVeriYukle(); saatGuncelle(); havaGetir(); uyanikTut();
+kayitliVeriYukle(); saatGuncelle(); havaGetir(); uyanikTut(); fotoKur();
 setInterval(saatGuncelle, 1000);
 setInterval(havaGetir, 10 * 60 * 1000);
 setInterval(() => { if (navigator.onLine) location.reload(); }, 6 * 60 * 60 * 1000);
