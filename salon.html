@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#000000">
 <title>Salon Saati</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Anton&family=Oswald:wght@300&family=Teko:wght@400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Anton&family=Oswald:wght@300&family=Teko:wght@400&family=Antonio:wght@700&family=League+Gothic&family=Big+Shoulders+Display:wght@800&family=Barlow+Condensed:wght@500&display=swap" rel="stylesheet">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { height: 100%; background: #000; color: #f2f2f2; font-family: "Roboto", "Segoe UI", Arial, sans-serif; overflow: hidden; user-select: none; }
@@ -81,9 +81,11 @@ const PANO_SURE = 60;
 const PANO_BAS = 8, PANO_BIT = 2;
 const SES_BAS = 8, SES_BIT = 0;
 const ANIM_SAAT_GUCU = 0.7;
-const FOTO_ARALIK = 10, FOTO_BASLA = 5, FOTO_SURE = 120, FOTO_TEK = 25;
-const FOTOSAAT_BAS = 19, FOTOSAAT_BIT = 22;
-const VIDEO_BAS = 0, VIDEO_BIT = 24;
+const FOTO_ARALIK = 30, FOTO_BASLA = 15, FOTO_SURE = 60, FOTO_TEK = 25;
+const FOTOSAAT_BAS = 0, FOTOSAAT_BIT = 0; // kapalı
+const VIDEO_BAS = 8, VIDEO_BIT = 23;
+const VIDEO_ACIK = false; // videolar kapalı
+const PANO_ARALIK_SAAT = 2;
 
 const gunler = ["Pazar","Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi"];
 const kisaGun = ["Paz","Pzt","Sal","Çar","Per","Cum","Cmt"];
@@ -123,7 +125,11 @@ const FONTLAR = [
   { ad: '"Bebas Neue"', boy: "min(62vh, 40vw)", ag: 400, ara: "0.4vw" },
   { ad: '"Anton"', boy: "min(46vh, 29vw)", ag: 400, ara: "0.3vw" },
   { ad: '"Oswald"', boy: "min(50vh, 31vw)", ag: 300, ara: "0.3vw" },
-  { ad: '"Teko"', boy: "min(66vh, 42vw)", ag: 400, ara: "0.2vw" }
+  { ad: '"Teko"', boy: "min(66vh, 42vw)", ag: 400, ara: "0.2vw" },
+  { ad: '"Antonio"', boy: "min(50vh, 31vw)", ag: 700, ara: "0.3vw" },
+  { ad: '"League Gothic"', boy: "min(66vh, 42vw)", ag: 400, ara: "0.3vw" },
+  { ad: '"Big Shoulders Display"', boy: "min(54vh, 34vw)", ag: 800, ara: "0.3vw" },
+  { ad: '"Barlow Condensed"', boy: "min(54vh, 34vw)", ag: 500, ara: "0.3vw" }
 ];
 const RENKLER = ["dakika", "saat", "nokta", "tamami"];
 let temaGunu = -1, aktifRenk = "dakika";
@@ -164,7 +170,7 @@ function zamanliSahne(d) {
   const h = d.getHours(), dk = d.getMinutes(), sn = d.getSeconds();
   if (!(h >= PANO_BAS || h < PANO_BIT)) return "saat";
   if (h >= FOTOSAAT_BAS && h < FOTOSAAT_BIT && fotoHazir()) return "fotoSaat";
-  if (dk === 0 && sn < PANO_SURE && sonVeri) return "pano";
+  if (dk === 0 && h % PANO_ARALIK_SAAT === 0 && sn < PANO_SURE && sonVeri) return "pano";
   const fotoGecen = ((dk - FOTO_BASLA + 60) % FOTO_ARALIK) * 60 + sn;
   if (fotoGecen < FOTO_SURE && fotoHazir()) return "foto";
   return "saat";
@@ -270,6 +276,7 @@ function fotoDurdur() { if (fotoZamanlayici) clearInterval(fotoZamanlayici); fot
 let videoDosya = null, videoTampon = null, videoOynuyor = false, videoSira = [], sonVideoAnahtar = "", videoUrl = null, videoGuvenlik = null, vCizim = null;
 const videoSaatUygun = d => d.getHours() >= VIDEO_BAS && d.getHours() < VIDEO_BIT;
 function videoKontrol(d, sahne) {
+  if (!VIDEO_ACIK) return;
   if (!videoListe.length || !fotoAnahtar || videoOynuyor) return;
   if (sahne !== "foto" && sahne !== "fotoSaat") return;
   if (!videoSaatUygun(d)) return;
